@@ -65,14 +65,32 @@ RUN cd /opt && \
 # FAIL-CLOSED : si la ligne attendue disparaît (mise à jour du bundle), le
 # build ÉCHOUE au lieu de livrer silencieusement — soit le correctif amont
 # existe (retirer ce bloc), soit le code a bougé (re-vérifier).
+#
+# Le moteur passe de javer/sp-bundle à lightsaml2/sp-bundle, dont le
+# contrôleur appelle déjà $this->getParameter() : le correctif ne s'applique
+# qu'aux constructions qui contiennent encore javer/sp-bundle. Avec
+# lightsaml2/sp-bundle, on vérifie seulement que la forme correcte est là.
+# Si aucun des deux paquets n'est présent, le build échoue.
 RUN set -e; \
-    F=/opt/mautic/vendor/javer/sp-bundle/src/LightSaml/SpBundle/Controller/DefaultController.php; \
-    grep -q "this->container->getParameter('lightsaml_sp.route.discovery')" "$F" || \
-      { echo "ERREUR: cible du patch SAML absente — bundle mis à jour ?"; exit 1; }; \
-    sed -i "s/this->container->getParameter('lightsaml_sp.route.discovery')/this->getParameter('lightsaml_sp.route.discovery')/" "$F"; \
-    grep -q "this->getParameter('lightsaml_sp.route.discovery')" "$F"; \
-    ! grep -q "this->container->getParameter('lightsaml_sp.route.discovery')" "$F"; \
-    echo "Patch SAML Symfony 7 appliqué."
+    J=/opt/mautic/vendor/javer/sp-bundle/src/LightSaml/SpBundle/Controller/DefaultController.php; \
+    L=/opt/mautic/vendor/lightsaml2/sp-bundle/src/LightSaml/SpBundle/Controller/DefaultController.php; \
+    if [ -f "$J" ]; then \
+      grep -q "this->container->getParameter('lightsaml_sp.route.discovery')" "$J" || \
+        { echo "ERREUR: cible du patch SAML absente, bundle mis à jour ?"; exit 1; }; \
+      sed -i "s/this->container->getParameter('lightsaml_sp.route.discovery')/this->getParameter('lightsaml_sp.route.discovery')/" "$J"; \
+      grep -q "this->getParameter('lightsaml_sp.route.discovery')" "$J"; \
+      ! grep -q "this->container->getParameter('lightsaml_sp.route.discovery')" "$J"; \
+      echo "Patch SAML Symfony 7 appliqué."; \
+    elif [ -f "$L" ]; then \
+      grep -q "this->getParameter('lightsaml_sp.route.discovery')" "$L" || \
+        { echo "ERREUR: forme attendue absente de lightsaml2/sp-bundle, bundle mis à jour ?"; exit 1; }; \
+      if grep -q "this->container->getParameter('lightsaml_sp.route.discovery')" "$L"; then \
+        echo "ERREUR: ancienne forme présente dans lightsaml2/sp-bundle"; exit 1; \
+      fi; \
+      echo "lightsaml2/sp-bundle : rien à corriger."; \
+    else \
+      echo "ERREUR: aucun bundle SAML trouvé (javer/sp-bundle ni lightsaml2/sp-bundle)"; exit 1; \
+    fi
 
 # Build frontend assets in builder stage
 RUN cd /opt/mautic && \
