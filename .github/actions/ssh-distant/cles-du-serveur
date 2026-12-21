@@ -1,0 +1,8 @@
+# Clés publiques du serveur de production (ssh-keyscan du 21/12/2026).
+# Empreintes : ED25519 SHA256:+ch4q7dQm5j8iqAnaPNBvwcdqArwtc+f9wf9Elrug5E,
+# ECDSA SHA256:mVHz9/QY4gHRxfHkFXv9u3H+CONdD5sqN+ebRfv1ZGg, RSA SHA256:Pivlor4km2BMAT0JVZyA5iP2xajBkuE6pZUFXkFZ8Jo.
+# Si le serveur est réinstallé, remplacer ces lignes (ssh-keyscan -t ed25519,ecdsa,rsa <adresse>)
+# dans les quatre dépôts : sans clé connue, toute connexion est refusée.
+ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBJuJFBqkWmN0o22ugL33DJDEoSx6k2HCg3ZYfOV9CBjE3MOqbnHJVMr7IPNl+yqMTa9dXzDjX36dFskd78k7DyY=
+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIKqoOA/eLniTVKdgvOBRq3pwOvlugaHSU5Gp3PQ8QsJv
+ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQC4smGSFtxesin1zdlMCq3Krl9MBokU7u3IlQO+eVJQvZPg/yW+iV2W472faQI79wMD0sL7wivOY0+FSNAHjQ7XNCWrh0t2GVRztWkvkYONBM/7nqdaNT5+3rgdisgWRjonw0PFFD+05F/evqjlvjeYX+S9CDWCc9l7q0B61CYqmilx8BzYcsrr6sn1JKrooVTBuvT1BcNpdT06oE0+zmvjBHCUA52d3YmVqWL4Ysos/MtEuYh7JcCgB293pQYCUqxPWM/lCkMMkoAroD8ZnB42J6lp9xzYIiDHgc0mEbtAYL8U+/5y8xbuwkGRrQ33+24/MUtDR4U0Eo/pb3Rgl213oQXWBtOUVQoad0mcq25oh35bD48KqgELLSi7D0K4wjOTZlRcllArvANUXQMah/c7ze26dOudIXG99efQVB91sbZxrX5HlEWeL3bgs/be4b4waa4TR2Xdycw3lZPyV8KVOsghxwVJUunq4jyKcTH/901P/fGvJHiwTH3TQbeLNJM=

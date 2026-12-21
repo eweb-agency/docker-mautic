@@ -32,15 +32,21 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v3
+        uses: actions/checkout@a37ce9120846195fa4ece8f58b268e6043cb2f26 # v3.7.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Compute BASE_TAG from Mautic version
         id: phpver
+        env:
+          VERSION_SAISIE: ${{ inputs.mautic_version }}
         run: |
-          MAJOR=$(echo "${{ inputs.mautic_version }}" | cut -d. -f1)
+          if [[ ! "$VERSION_SAISIE" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-[A-Za-z0-9.]+)?$ ]]; then
+            echo "::error::Version de Mautic invalide."
+            exit 1
+          fi
+          MAJOR=$(echo "$VERSION_SAISIE" | cut -d. -f1)
           if [ "$MAJOR" = "5" ]; then PHPVER="8.2";
           elif [ "$MAJOR" = "6" ]; then PHPVER="8.3";
           elif [ "$MAJOR" = "7" ]; then PHPVER="8.3";
@@ -48,7 +54,7 @@ jobs:
           echo "PHPVER=$PHPVER" >> $GITHUB_ENV
 
       - name: Build image and export locally (for SCA scan)
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           file: Dockerfile
           tags: mautic-${{ matrix.image_type }}
@@ -63,7 +69,7 @@ jobs:
         run: docker save mautic-${{ matrix.image_type }} -o image.tar
 
       - name: Upload image as artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: mautic-${{ matrix.image_type }}
           path: image.tar
@@ -80,10 +86,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Download Docker image artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: mautic-${{ matrix.image_type }}
 
@@ -91,7 +97,7 @@ jobs:
         run: docker load -i image.tar
 
       - name: Run Trivy
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           image-ref: 'mautic-${{ matrix.image_type }}'
           format: 'sarif'
@@ -100,7 +106,7 @@ jobs:
           output: 'trivy-results-${{ matrix.image_type }}.sarif'
 
       - name: Upload Trivy SARIF to GitHub Security tab
-        uses: github/codeql-action/upload-sarif@v3
+        uses: github/codeql-action/upload-sarif@107d1bed955603d0450c957e04541fd3660ec063 # v3.39.7
         with:
           sarif_file: 'trivy-results-${{ matrix.image_type }}.sarif'
 
@@ -115,10 +121,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Download Docker image artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: mautic-${{ matrix.image_type }}
 
@@ -126,7 +132,7 @@ jobs:
         run: docker load -i image.tar
 
       - name: Run Trivy
-        uses: aquasecurity/trivy-action@0.33.1
+        uses: aquasecurity/trivy-action@57a97c7e7821a5776cebc9bb87c984fa69cba8f1 # v0.35.0
         with:
           scan-type: 'image'
           image-ref: 'mautic-${{ matrix.image_type }}'
@@ -148,10 +154,10 @@ jobs:
         run: echo "BUILD_DATE=$(date +%Y%m%d)" >> $GITHUB_ENV
 
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Docker meta
-        uses: docker/metadata-action@v5
+        uses: docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051 # v5.10.0
         id: meta
         with:
           # list of Docker images to use as base name for tags
@@ -171,19 +177,19 @@ jobs:
             suffix=-${{ matrix.image_type }}
 
       - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
+        uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3.7.0
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Log in to Dockerhub
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           username: ${{ env.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
 
       - name: Log in to the Github Container registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
@@ -191,8 +197,14 @@ jobs:
 
       - name: Compute BASE_TAG from Mautic version
         id: phpver
+        env:
+          VERSION_SAISIE: ${{ inputs.mautic_version }}
         run: |
-          MAJOR=$(echo "${{ inputs.mautic_version }}" | cut -d. -f1)
+          if [[ ! "$VERSION_SAISIE" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?(-[A-Za-z0-9.]+)?$ ]]; then
+            echo "::error::Version de Mautic invalide."
+            exit 1
+          fi
+          MAJOR=$(echo "$VERSION_SAISIE" | cut -d. -f1)
           if [ "$MAJOR" = "5" ]; then PHPVER="8.2";
           elif [ "$MAJOR" = "6" ]; then PHPVER="8.3";
           elif [ "$MAJOR" = "7" ]; then PHPVER="8.3";
@@ -200,7 +212,7 @@ jobs:
           echo "PHPVER=$PHPVER" >> $GITHUB_ENV
 
       - name: Build and Push Docker image
-        uses: docker/build-push-action@v5
+        uses: docker/build-push-action@ca052bb54ab0790a636c9b5f226502c73d547a25 # v5.4.0
         with:
           file: Dockerfile
           context: .

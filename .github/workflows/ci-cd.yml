@@ -67,17 +67,18 @@ jobs:
 
     steps:
       - name: Checkout docker-mautic
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Compute tags and branch
         id: meta
+        # Sources possibles, passées par l'environnement et contrôlées plus bas.
+        env:
+          DISPATCH_BRANCH: ${{ github.event.client_payload.branch }}
+          DISPATCH_TAG: ${{ github.event.client_payload.target_tag }}
+          DISPATCH_COMMIT: ${{ github.event.client_payload.commit_short }}
+          INPUT_BRANCH: ${{ inputs.mautic_branch }}
+          INPUT_TAG: ${{ inputs.image_tag }}
         run: |
-          # Sources possibles
-          DISPATCH_BRANCH="${{ github.event.client_payload.branch }}"
-          DISPATCH_TAG="${{ github.event.client_payload.target_tag }}"
-          DISPATCH_COMMIT="${{ github.event.client_payload.commit_short }}"
-          INPUT_BRANCH="${{ inputs.mautic_branch }}"
-          INPUT_TAG="${{ inputs.image_tag }}"
           
           # Déterminer la branche mautic et le tag
           if [[ -n "$DISPATCH_BRANCH" ]]; then
@@ -103,6 +104,20 @@ jobs:
             echo "📦 Dockerfile changed, rebuilding with 7.x"
           fi
           
+          # Format contrôlé avant tout usage.
+          if [[ ! "$MAUTIC_BRANCH" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]{0,99}$ || "$MAUTIC_BRANCH" == *..* ]]; then
+            echo "::error::Branche invalide."
+            exit 1
+          fi
+          if [[ ! "$MAIN_TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Étiquette d'image invalide."
+            exit 1
+          fi
+          if [[ ! "$SHA_SHORT" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::Commit introuvable ou invalide pour la branche $MAUTIC_BRANCH."
+            exit 1
+          fi
+
           # Tags à générer
           TAGS="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${MAIN_TAG}"
           TAGS="${TAGS},${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:sha-${SHA_SHORT}"
@@ -114,7 +129,7 @@ jobs:
           echo "should_deploy=$SHOULD_DEPLOY" >> $GITHUB_OUTPUT
 
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
+        uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Compute PHP version
         id: phpver
@@ -133,14 +148,14 @@ jobs:
           echo "base_tag=${PHPVER}-apache-bookworm" >> $GITHUB_OUTPUT
 
       - name: Login to Registry
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: ${{ env.REGISTRY }}
           username: ${{ secrets.IONOS_REGISTRY_USERNAME }}
           password: ${{ secrets.IONOS_REGISTRY_PASSWORD }}
 
       - name: Build and push
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           file: Dockerfile.eweb
@@ -182,30 +197,58 @@ jobs:
     environment: ${{ inputs.environment || 'development' }}
 
     steps:
+      - name: Récupérer l'outil de connexion au serveur
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/ssh-distant
       - name: Compute deploy tag
         id: deploy_tag
+        env:
+          TAG_SAISI: ${{ inputs.image_tag }}
+          CIBLE_SAISIE: ${{ inputs.target_slug }}
         run: |
-          if [[ -n "${{ inputs.image_tag }}" ]]; then
-            TAG="${{ inputs.image_tag }}"
+          if [[ -n "$TAG_SAISI" ]]; then
+            TAG="$TAG_SAISI"
           elif [[ -n "${{ needs.build.outputs.main_tag }}" ]]; then
             TAG="${{ needs.build.outputs.main_tag }}"
           else
             TAG="dev"
           fi
+          if [[ ! "$TAG" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+            echo "::error::Étiquette d'image invalide."
+            exit 1
+          fi
+          if [[ -n "$CIBLE_SAISIE" && ! "$CIBLE_SAISIE" =~ ^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$ ]]; then
+            echo "::error::Nom d'instance invalide."
+            exit 1
+          fi
           echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "cible=$CIBLE_SAISIE" >> $GITHUB_OUTPUT
 
       - name: Deploy Mautic via SSH
-        uses: appleboy/ssh-action@v1
+        uses: ./.github/actions/ssh-distant
+        env:
+          ETIQUETTE_DEPLOIEMENT: ${{ steps.deploy_tag.outputs.tag }}
+          INSTANCE_CIBLE: ${{ steps.deploy_tag.outputs.cible }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
+          envs: ETIQUETTE_DEPLOIEMENT,INSTANCE_CIBLE
           script: |
             set -e
             cd ${{ secrets.SSH_DEPLOY_PATH }}
             
-            IMAGE_TAG="${{ steps.deploy_tag.outputs.tag }}"
-            TARGET_SLUG="${{ inputs.target_slug }}"
+            # Transmises par envs, contrôlées avant l'envoi et ici.
+            IMAGE_TAG="$ETIQUETTE_DEPLOIEMENT"
+            TARGET_SLUG="$INSTANCE_CIBLE"
+            case "$IMAGE_TAG" in
+              '' | [!A-Za-z0-9_]* | *[!A-Za-z0-9_.-]*) echo "Étiquette d'image invalide" >&2; exit 1 ;;
+            esac
+            case "$TARGET_SLUG" in
+              *[!a-z0-9-]* | -* | *-) echo "Nom d'instance invalide" >&2; exit 1 ;;
+            esac
             
             deploy_org() {
               local slug=$1
@@ -248,6 +291,8 @@ jobs:
             fi
 
       - name: Deploy summary
+        env:
+          CIBLE: ${{ steps.deploy_tag.outputs.cible }}
         run: |
           echo "## 🚀 Mautic Deployed" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
@@ -255,5 +300,5 @@ jobs:
           echo "|----------|-------|" >> $GITHUB_STEP_SUMMARY
           echo "| **Environment** | \`${{ inputs.environment || 'development' }}\` |" >> $GITHUB_STEP_SUMMARY
           echo "| **Tag** | \`${{ steps.deploy_tag.outputs.tag }}\` |" >> $GITHUB_STEP_SUMMARY
-          echo "| **Target** | ${{ inputs.target_slug || 'ALL instances' }} |" >> $GITHUB_STEP_SUMMARY
+          echo "| **Target** | ${CIBLE:-ALL instances} |" >> $GITHUB_STEP_SUMMARY
 
