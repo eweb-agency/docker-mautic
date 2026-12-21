@@ -23,8 +23,13 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
+      - name: Récupérer l'outil de connexion au serveur
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/ssh-distant
       - name: Poser la clé et recréer le provisionneur
-        uses: appleboy/ssh-action@v1
+        uses: ./.github/actions/ssh-distant
         env:
           AI_KEY: ${{ secrets.SENDLY_ANTHROPIC_KEY }}
         with:

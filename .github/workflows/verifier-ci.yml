@@ -1,0 +1,40 @@
+name: Vérifier la CI
+
+# Sur toute PR ou poussée qui touche .github :
+#   - actions tierces figées sur un commit, pas de valeur extérieure collée
+#     dans un script (.github/scripts/verifier-workflows.py) ;
+#   - l'outil de connexion au serveur essayé contre un serveur SSH lancé sur
+#     la machine de la CI (.github/scripts/essai-ssh-distant.sh).
+on:
+  pull_request:
+    paths: [".github/**"]
+  push:
+    branches: [main]
+    paths: [".github/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  workflows:
+    name: Actions figées, valeurs extérieures hors des scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Vérifier les workflows
+        run: |
+          python3 -c 'import yaml' 2> /dev/null || python3 -m pip install --quiet 'pyyaml==6.0.2'
+          python3 .github/scripts/verifier-workflows.py
+
+  ssh-distant:
+    name: Outil de connexion au serveur
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Essayer l'outil contre un serveur SSH local
+        run: bash .github/scripts/essai-ssh-distant.sh

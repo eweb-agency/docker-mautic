@@ -36,8 +36,13 @@ jobs:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
     steps:
+      - name: Récupérer l'outil de connexion au serveur
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions/ssh-distant
       - name: Activer / désactiver le copilote IA via SSH
-        uses: appleboy/ssh-action@v1
+        uses: ./.github/actions/ssh-distant
         env:
           AI_KEY: ${{ secrets.SENDLY_ANTHROPIC_KEY }}
           TARGET_SLUG: ${{ inputs.target_slug }}
@@ -53,6 +58,9 @@ jobs:
             set -euo pipefail
             cd "${{ secrets.SSH_DEPLOY_PATH }}"
 
+            case "$TARGET_SLUG" in
+              '' | *[!a-z0-9-]* | -* | *-) echo "::error::Nom d'instance invalide" >&2; exit 1 ;;
+            esac
             ORG_DIR="organizations/${TARGET_SLUG}"
             ENV_FILE="${ORG_DIR}/.env"
             COMPOSE="${ORG_DIR}/docker-compose.yml"
@@ -89,11 +97,13 @@ jobs:
 
       - name: Résumé
         if: always()
+        env:
+          TENANT: ${{ inputs.target_slug }}
         run: |
           {
             echo "## 🤖 Copilote IA — ${{ inputs.action }}"
             echo ""
-            echo "- Tenant : \`${{ inputs.target_slug }}\`"
+            echo "- Tenant : \`${TENANT}\`"
             echo "- Action : \`${{ inputs.action }}\`"
             echo "- La clé Anthropic ne figure jamais dans les logs (secret GitHub masqué)."
           } >> "$GITHUB_STEP_SUMMARY"

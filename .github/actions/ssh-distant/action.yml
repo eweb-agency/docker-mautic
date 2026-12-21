@@ -1,0 +1,50 @@
+name: Commande sur le serveur
+description: >-
+  Exécute un script sur le serveur par SSH avec le client SSH du système, et
+  refuse tout serveur dont la clé n'est pas dans cles-du-serveur. Remplace
+  appleboy/ssh-action : mêmes entrées pour ce qui sert ici, même façon de
+  transmettre les variables (envs) et d'exécuter le script.
+
+inputs:
+  host:
+    description: Adresse du serveur.
+    required: true
+  username:
+    description: Compte utilisé sur le serveur.
+    required: true
+  key:
+    description: Clé privée SSH.
+    required: true
+  port:
+    description: Port SSH.
+    default: "22"
+  script:
+    description: Script exécuté sur le serveur par le shell du compte.
+    required: true
+  envs:
+    description: >-
+      Noms de variables d'environnement, séparés par des virgules, transmises
+      au serveur sous la forme export NOM='valeur'.
+    default: ""
+  command_timeout:
+    description: Durée maximale du script (par exemple 10m, 90m).
+    default: "10m"
+  timeout:
+    description: Délai de connexion (par exemple 30s).
+    default: "30s"
+
+runs:
+  using: composite
+  steps:
+    - name: Exécuter sur le serveur
+      shell: bash
+      env:
+        ENTREE_HOTE: ${{ inputs.host }}
+        ENTREE_UTILISATEUR: ${{ inputs.username }}
+        ENTREE_CLE: ${{ inputs.key }}
+        ENTREE_PORT: ${{ inputs.port }}
+        ENTREE_SCRIPT: ${{ inputs.script }}
+        ENTREE_VARIABLES: ${{ inputs.envs }}
+        ENTREE_DUREE_MAX: ${{ inputs.command_timeout }}
+        ENTREE_DELAI_CONNEXION: ${{ inputs.timeout }}
+      run: bash "$GITHUB_ACTION_PATH/executer.sh"
