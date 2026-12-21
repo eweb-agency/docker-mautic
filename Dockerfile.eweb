@@ -92,6 +92,28 @@ RUN set -e; \
       echo "ERREUR: aucun bundle SAML trouvé (javer/sp-bundle ni lightsaml2/sp-bundle)"; exit 1; \
     fi
 
+# ── Police Helvena ───────────────────────────────────────────────────────────
+# Sa licence (Envato Elements) interdit d'en distribuer les fichiers : ils ne
+# sont plus dans le dépôt public du moteur. On les prend ici sur getsendly.fr,
+# qui les sert déjà comme police web, aux chemins que lisent les plugins, et on
+# vérifie leur empreinte : le build échoue si un fichier manque ou a changé.
+# L'image reste sur le registre privé.
+ARG HELVENA_URL=https://getsendly.fr/fonts/helvena
+RUN set -e; \
+    for ligne in \
+      "EwebAiBundle Light f6d501c1148304bee168ec372831c3b1c87b4462deb7a9710d8e0eec929db51a" \
+      "EwebAiBundle Regular 054f27f25444ec805e23137fd6cb407600cd5b9dd5ed7d0afaf3b9122bd7a9ad" \
+      "EwebAiBundle Medium 0120565a30fef8ff3d7fe20475635e8e79046062d6a5ecc05aaaa35b055efef4" \
+      "EwebAiBundle Bold 2fe22d9d840be8d5ea0d5a9ed6152cac4f20c61f77f9d1b833d2e68b72dfe856" \
+      "EwebSaasBundle Regular 054f27f25444ec805e23137fd6cb407600cd5b9dd5ed7d0afaf3b9122bd7a9ad" \
+      "EwebSaasBundle Medium 0120565a30fef8ff3d7fe20475635e8e79046062d6a5ecc05aaaa35b055efef4"; do \
+      set -- $ligne; \
+      dossier="/opt/mautic/plugins/$1/Assets/fonts"; \
+      mkdir -p "$dossier"; \
+      curl -fsSL --retry 3 "${HELVENA_URL}/Helvena-$2.woff2" -o "$dossier/Helvena_$2.woff2"; \
+      echo "$3  $dossier/Helvena_$2.woff2" | sha256sum -c -; \
+    done
+
 # Build frontend assets in builder stage
 RUN cd /opt/mautic && \
     npm install && \
