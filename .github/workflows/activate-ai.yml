@@ -35,6 +35,14 @@ jobs:
   activate-ai:
     runs-on: ubuntu-latest
     environment: ${{ inputs.environment }}
+    # Une seule opération à la fois sur les conteneurs Mautic d'un environnement :
+    # déploiement, activation de l'IA et droit du plan partagent cette file.
+    # Deux opérations simultanées recréeraient les mêmes conteneurs en même temps.
+    # GitHub garde au plus une opération en attente : une demande plus récente
+    # remplace celle qui attendait (elle apparaît alors « annulée »).
+    concurrency:
+      group: conteneurs-mautic-${{ inputs.environment }}
+      cancel-in-progress: false
     steps:
       - name: Récupérer l'outil de connexion au serveur
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
