@@ -31,7 +31,11 @@ RUN curl -fsSL \
     echo "${IPE_SHA256}  /usr/local/bin/install-php-extensions" | sha256sum -c - && \
     chmod +x /usr/local/bin/install-php-extensions
 
-RUN install-php-extensions intl mbstring mysqli curl pdo_mysql zip bcmath sockets exif amqp gd imap opcache redis
+# Versions figées pour les extensions prises sur PECL : sans numéro, une
+# nouvelle version parue entre deux constructions change l'image, ou la fait
+# échouer (constaté le 23/12/2026 avec redis 6.4.0, que cette version de
+# l'installateur ne sait pas compiler ; le cache de la CI masquait la panne).
+RUN install-php-extensions intl mbstring mysqli curl pdo_mysql zip bcmath sockets exif amqp-2.3.0 gd imap opcache redis-6.3.0
 
 # Install composer
 RUN curl -sS https://getcomposer.org/installer | php -- --install-dir=/usr/bin --filename=composer
