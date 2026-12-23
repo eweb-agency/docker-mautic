@@ -263,15 +263,18 @@ RUN if [ "$FLAVOUR" = "apache" ]; then \
 #   var : cache, journaux, imports ; media/dashboards : tableaux de bord.
 # La racine, ouverte à tous (1777) dans l'image PHP d'origine, est refermée.
 # HTMLPurifier range son cache dans son propre code : il est renvoyé vers var.
+# Les fichiers d'import vont dans le volume media/files (jamais servi par
+# Apache) : déposés par le conteneur web, ils sont lus par le conteneur cron.
 # themes reste ouvert à l'ajout (thèmes envoyés ou copiés par un client), mais
 # le bit collant (1775) empêche de modifier ou de remplacer ceux de l'image.
 # La dernière étape échoue si autre chose est modifiable par www-data : un
 # futur changement de l'image ne peut pas rouvrir le code sans qu'on le voie.
 RUN set -e; cd /var/www/html; \
     chown root:root .; chmod 755 .; \
-    mkdir -p media/dashboards var/htmlpurifier; \
+    mkdir -p media/dashboards media/files/imports var/htmlpurifier; \
     PURIFIER=vendor/ezyang/htmlpurifier/library/HTMLPurifier/DefinitionCache/Serializer; \
     test -d "$PURIFIER"; rm -rf "$PURIFIER"; ln -s /var/www/html/var/htmlpurifier "$PURIFIER"; \
+    rm -rf var/import; ln -s /var/www/html/media/files/imports var/import; \
     chown -R www-data:www-data config media/files media/images media/dashboards translations var; \
     chown root:www-data themes; chmod 1775 themes; \
     su -s /bin/sh www-data -c 'find /var/www/html /opt /templates /startup /entrypoint*.sh /etc /usr \

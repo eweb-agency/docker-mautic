@@ -10,6 +10,13 @@ if [ "$DOCKER_MAUTIC_LOAD_TEST_DATA" = "true" ]; then
   su -s /bin/bash $MAUTIC_WWW_USER -c "php $MAUTIC_CONSOLE doctrine:fixtures:load -n"
 fi
 
+# Dossier des imports de contacts, dans un volume partagé avec le conteneur cron
+# (l'image y renvoie var/import). Absent des volumes créés avant ce changement.
+if [ -L /var/www/html/var/import ]; then
+  su -s /bin/bash "$MAUTIC_WWW_USER" -c "mkdir -p '$(readlink /var/www/html/var/import)'" \
+    || log "[${DOCKER_MAUTIC_ROLE}]: dossier des imports impossible à créer (non bloquant)."
+fi
+
 # run migrations
 if /startup/mautic_installe.sh; then
   log "[${DOCKER_MAUTIC_ROLE}]: Mautic is already installed, running migrations..."

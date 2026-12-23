@@ -3,6 +3,10 @@
 # Start script that will wait for mautic to be installed before setting up cron jobs
 /startup/wait_for_mautic_install.sh
 
+# Avant d'activer les tâches : une demande d'export oubliée ne doit pas partir
+# par e-mail des jours ou des mois plus tard.
+su -s /bin/bash "$MAUTIC_WWW_USER" -c /startup/menage_fichiers_contacts.sh
+
 mkdir -p /opt/mautic/cron
 
 if [ ! -f /opt/mautic/cron/mautic  ]; then
