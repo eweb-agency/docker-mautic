@@ -183,25 +183,26 @@ COPY --from=builder /usr/local/etc/php/conf.d/ /usr/local/etc/php/conf.d/
 # Copy php.ini from templates
 COPY --from=builder /common/templates/php.ini /usr/local/etc/php/php.ini
 
-COPY --from=builder --chown=www-data:www-data /opt/mautic /var/www/html
+# Le code appartient à root : le site (www-data) le lit, sans pouvoir le
+# modifier. Les seuls dossiers où il écrit sont ouverts plus bas.
+COPY --from=builder /opt/mautic /var/www/html
 
 # French translations pre-installed for immediate availability
-COPY --chown=www-data:www-data ./translations/fr /var/www/html/translations/fr
+COPY ./translations/fr /var/www/html/translations/fr
 # Seconde copie, hors du volume `translations` des tenants : l'entrypoint web la
 # recopie à chaque boot, sinon le volume garde les traductions du premier
 # démarrage et masque toute correction livrée par l'image.
-COPY --chown=www-data:www-data ./translations/fr /opt/sendly/translations/fr
+COPY ./translations/fr /opt/sendly/translations/fr
 
 # La release lue par le TwigPass du fork (FICHIER app/release.txt, pas env :
 # la compilation du conteneur Symfony se fait chez chaque tenant dans une
 # requête web, où Apache/mod_php ne transmet pas l'environnement du
 # conteneur — constaté : ?v inchangé sur deux déploiements avec l'ENV seul).
-RUN echo "${SENDLY_RELEASE}" > /var/www/html/app/release.txt \
-    && chown www-data:www-data /var/www/html/app/release.txt
+RUN echo "${SENDLY_RELEASE}" > /var/www/html/app/release.txt
 
 # Copy all files needed for startup
 COPY --from=builder --chmod=755 /common/startup/ /startup/
-COPY --from=builder --chown=www-data:www-data --chmod=755 /common/templates/ /templates/
+COPY --from=builder --chmod=755 /common/templates/ /templates/
 COPY --from=builder --chmod=755 /common/docker-entrypoint.sh /entrypoint.sh
 COPY --from=builder --chmod=755 /common/entrypoint_mautic_web.sh /entrypoint_mautic_web.sh
 COPY --from=builder --chmod=755 /common/entrypoint_mautic_cron.sh /entrypoint_mautic_cron.sh
@@ -211,6 +212,9 @@ COPY --from=builder --chmod=755 /common/entrypoint_mautic_worker.sh /entrypoint_
 # déploiement SOUS LA MÊME URL ; sans en-tête, Chrome cache « au jugé »
 # (heuristique) et sert du JS périmé des heures durant.
 COPY --from=builder /common/templates/apache-sendly-cache.conf /etc/apache2/conf-available/sendly-cache.conf
+
+# Dossiers où le site écrit : jamais de PHP servi depuis là, .htaccess ignorés.
+COPY --from=builder /common/templates/apache-sendly-dossiers.conf /etc/apache2/conf-available/sendly-dossiers.conf
 
 # Copy supervisord configuration for workers
 COPY --from=builder /common/templates/supervisord.conf /etc/supervisor/conf.d/supervisord.conf
@@ -251,11 +255,33 @@ RUN if [ "$FLAVOUR" = "apache" ]; then \
         sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
         && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
         && a2enmod rewrite headers \
-        && a2enconf sendly-cache; \
+        && a2enconf sendly-cache sendly-dossiers; \
     fi
 
-# Set correct ownership for Mautic var folder
-RUN chown -R www-data:www-data /var/www/html/var/
+# Dossiers où le site écrit, et eux seuls :
+#   config, media/files, media/images, translations : volumes des espaces ;
+#   var : cache, journaux, imports ; media/dashboards : tableaux de bord.
+# La racine, ouverte à tous (1777) dans l'image PHP d'origine, est refermée.
+# HTMLPurifier range son cache dans son propre code : il est renvoyé vers var.
+# themes reste ouvert à l'ajout (thèmes envoyés ou copiés par un client), mais
+# le bit collant (1775) empêche de modifier ou de remplacer ceux de l'image.
+# La dernière étape échoue si autre chose est modifiable par www-data : un
+# futur changement de l'image ne peut pas rouvrir le code sans qu'on le voie.
+RUN set -e; cd /var/www/html; \
+    chown root:root .; chmod 755 .; \
+    mkdir -p media/dashboards var/htmlpurifier; \
+    PURIFIER=vendor/ezyang/htmlpurifier/library/HTMLPurifier/DefinitionCache/Serializer; \
+    test -d "$PURIFIER"; rm -rf "$PURIFIER"; ln -s /var/www/html/var/htmlpurifier "$PURIFIER"; \
+    chown -R www-data:www-data config media/files media/images media/dashboards translations var; \
+    chown root:www-data themes; chmod 1775 themes; \
+    su -s /bin/sh www-data -c 'find /var/www/html /opt /templates /startup /entrypoint*.sh /etc /usr \
+        \( -path /var/www/html/config -o -path /var/www/html/var -o -path /var/www/html/translations \
+           -o -path /var/www/html/media/files -o -path /var/www/html/media/images \
+           -o -path /var/www/html/media/dashboards \) -prune \
+        -o -writable ! -type l ! -path /var/www/html/themes -print 2>/dev/null' > /tmp/ouverts || true; \
+    if [ -s /tmp/ouverts ]; then echo "ERREUR : modifiable par le site :"; head -20 /tmp/ouverts; exit 1; fi; \
+    su -s /bin/sh www-data -c 'test -r /var/www/html/index.php && test -w /var/www/html/config && test -w /var/www/html/var/logs'; \
+    rm -f /tmp/ouverts
 
 # Note: WORKDIR is /var/www/html not /var/www/html/docroot for standard structure
 WORKDIR /var/www/html
