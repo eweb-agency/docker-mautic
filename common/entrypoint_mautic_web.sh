@@ -11,7 +11,7 @@ if [ "$DOCKER_MAUTIC_LOAD_TEST_DATA" = "true" ]; then
 fi
 
 # run migrations
-if php -r "include('${MAUTIC_VOLUME_CONFIG}/local.php'); exit(!empty(\$parameters['db_driver']) && !empty(\$parameters['site_url']) ? 0 : 1);"; then
+if /startup/mautic_installe.sh; then
   log "[${DOCKER_MAUTIC_ROLE}]: Mautic is already installed, running migrations..."
   su -s /bin/bash $MAUTIC_WWW_USER -c "php $MAUTIC_CONSOLE doctrine:migrations:migrate -n"
   # White-label : purge les permissions plugin/marketplace des rôles tenant.
@@ -21,9 +21,10 @@ if php -r "include('${MAUTIC_VOLUME_CONFIG}/local.php'); exit(!empty(\$parameter
   # White-label : le volume media/images a figé les icônes Mautic du premier
   # démarrage et masque celles de l'image (flash du vieux favicon dans
   # l'onglet). On resynchronise les actifs de marque à chaque boot.
+  # Toute écriture dans un dossier du site se fait avec le compte du site.
   for BRAND_ASSET in favicon.ico apple-touch-icon.png; do
     if [ -f "/var/www/html/app/assets/images/${BRAND_ASSET}" ]; then
-      cp -f "/var/www/html/app/assets/images/${BRAND_ASSET}" "/var/www/html/media/images/${BRAND_ASSET}" 2>/dev/null \
+      su -s /bin/bash "$MAUTIC_WWW_USER" -c "cp -f '/var/www/html/app/assets/images/${BRAND_ASSET}' '/var/www/html/media/images/${BRAND_ASSET}'" 2>/dev/null \
         || log "[${DOCKER_MAUTIC_ROLE}]: copie de ${BRAND_ASSET} impossible (non bloquant)."
     fi
   done
@@ -32,8 +33,8 @@ if php -r "include('${MAUTIC_VOLUME_CONFIG}/local.php'); exit(!empty(\$parameter
   # boot (écrasement, rien n'est supprimé) ; la purge du cache ci-dessous, à
   # chaque nouvelle release, fait relire les chaînes corrigées.
   if [ -d /opt/sendly/translations/fr ]; then
-    { mkdir -p /var/www/html/translations/fr \
-      && cp -a /opt/sendly/translations/fr/. /var/www/html/translations/fr/; } 2>/dev/null \
+    su -s /bin/bash "$MAUTIC_WWW_USER" -c "mkdir -p /var/www/html/translations/fr \
+      && cp -af /opt/sendly/translations/fr/. /var/www/html/translations/fr/" 2>/dev/null \
       || log "[${DOCKER_MAUTIC_ROLE}]: copie des traductions françaises impossible (non bloquant)."
   fi
 else
@@ -53,9 +54,8 @@ if [ -f "$RELEASE_FILE" ]; then
   if [ ! -f "$CACHE_MARK" ] || ! cmp -s "$RELEASE_FILE" "$CACHE_MARK"; then
     log "[${DOCKER_MAUTIC_ROLE}]: nouvelle release $(cat "$RELEASE_FILE") — purge du cache Symfony."
     rm -rf /var/www/html/var/cache/prod
-    mkdir -p /var/www/html/var/cache
-    cp "$RELEASE_FILE" "$CACHE_MARK" 2>/dev/null || true
-    chown -R www-data:www-data /var/www/html/var/cache 2>/dev/null || true
+    chown -R "$MAUTIC_WWW_USER:$MAUTIC_WWW_GROUP" /var/www/html/var/cache 2>/dev/null || true
+    su -s /bin/bash "$MAUTIC_WWW_USER" -c "mkdir -p /var/www/html/var/cache && cp '$RELEASE_FILE' '$CACHE_MARK'" 2>/dev/null || true
   fi
 fi
 
