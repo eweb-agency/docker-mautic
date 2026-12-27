@@ -23,6 +23,7 @@ on:
           - build-and-deploy
           - build-only
           - deploy-only
+          - image-nouveaux-espaces
         default: 'deploy-only'
       environment:
         description: 'Environnement cible (pour deploy)'
@@ -191,7 +192,7 @@ jobs:
     needs: [build]
     if: |
       always() && (
-        (github.event_name == 'workflow_dispatch' && inputs.action == 'deploy-only') ||
+        (github.event_name == 'workflow_dispatch' && (inputs.action == 'deploy-only' || inputs.action == 'image-nouveaux-espaces')) ||
         (needs.build.result == 'success' && needs.build.outputs.should_deploy == 'true')
       )
     environment: ${{ inputs.environment || 'development' }}
@@ -239,11 +240,13 @@ jobs:
         env:
           ETIQUETTE_DEPLOIEMENT: ${{ steps.deploy_tag.outputs.tag }}
           INSTANCE_CIBLE: ${{ steps.deploy_tag.outputs.cible }}
+          ACTION_DEMANDEE: ${{ inputs.action }}
+          IMAGE_MOTEUR: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_PRIVATE_KEY }}
-          envs: ETIQUETTE_DEPLOIEMENT,INSTANCE_CIBLE
+          envs: ETIQUETTE_DEPLOIEMENT,INSTANCE_CIBLE,ACTION_DEMANDEE,IMAGE_MOTEUR
           script: |
             set -e
             cd ${{ secrets.SSH_DEPLOY_PATH }}
@@ -257,6 +260,24 @@ jobs:
             case "$TARGET_SLUG" in
               *[!a-z0-9-]* | -* | *-) echo "Nom d'instance invalide" >&2; exit 1 ;;
             esac
+            
+            # Un espace neuf part de la copie « dev » gardée par le serveur :
+            # l'outil de création n'a pas accès au registre et ne télécharge
+            # donc rien. Sans ce geste, cette copie vieillit et un espace neuf
+            # naît sur une ancienne version.
+            image_nouveaux_espaces() {
+              docker pull -q "${IMAGE_MOTEUR}:${IMAGE_TAG}"
+              if [[ "$IMAGE_TAG" != "dev" ]]; then
+                docker tag "${IMAGE_MOTEUR}:${IMAGE_TAG}" "${IMAGE_MOTEUR}:dev"
+              fi
+              echo "✅ Les nouveaux espaces partiront de ${IMAGE_TAG}"
+            }
+            
+            # Demande seule : aucun espace existant n'est touché.
+            if [[ "$ACTION_DEMANDEE" == "image-nouveaux-espaces" ]]; then
+              image_nouveaux_espaces
+              exit 0
+            fi
             
             deploy_org() {
               local slug=$1
@@ -297,11 +318,20 @@ jobs:
               done
               echo "✅ ${DEPLOYED} Mautic instance(s) deployed with tag ${IMAGE_TAG}"
             fi
+            
+            # Après une mise en ligne réussie, les nouveaux espaces suivent.
+            image_nouveaux_espaces
 
       - name: Deploy summary
         env:
           CIBLE: ${{ steps.deploy_tag.outputs.cible }}
+          TAG: ${{ steps.deploy_tag.outputs.tag }}
+          ACTION_DEMANDEE: ${{ inputs.action }}
         run: |
+          if [[ "$ACTION_DEMANDEE" == "image-nouveaux-espaces" ]]; then
+            echo "Les nouveaux espaces partiront de $TAG. Aucun espace existant touché." >> $GITHUB_STEP_SUMMARY
+            exit 0
+          fi
           echo "## 🚀 Mautic Deployed" >> $GITHUB_STEP_SUMMARY
           echo "" >> $GITHUB_STEP_SUMMARY
           echo "| Property | Value |" >> $GITHUB_STEP_SUMMARY
