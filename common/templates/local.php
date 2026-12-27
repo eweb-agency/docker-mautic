@@ -9,4 +9,8 @@ $parameters = array(
 	'db_table_prefix' => null,
 	'db_backup_tables' => 1,
 	'db_backup_prefix' => 'bak_',
+	// Heure de Paris dès la création de l'espace (le moteur part sinon en UTC) :
+	// écrans, e-mails automatiques et envois programmés. Modifiable ensuite
+	// dans Configuration ; un espace déjà créé n'est pas touché.
+	'default_timezone' => 'Europe/Paris',
 );
